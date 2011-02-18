@@ -50,6 +50,7 @@ public:
 	~FlyItAudioSourceVoice();
 
 	IXAudio2SourceVoice* GetSourceVoice(void);
+	void ReloadAudio();
 	
 	void SetVolume(float volume);
 	float GetVolume(void);

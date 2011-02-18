@@ -186,9 +186,6 @@
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\bmtouch3A.wav" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\FlyItAudio\FlyItAudio.vcxproj">
       <Project>{ba035291-b5d0-4bbf-935e-3242c2f6b91b}</Project>
     </ProjectReference>

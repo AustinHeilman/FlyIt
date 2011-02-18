@@ -140,7 +140,7 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 {
 	HRESULT hr = S_OK;
 
-    //
+	//
     // Locate the wave file
     //
     WCHAR strFilePath[MAX_PATH];
@@ -207,6 +207,12 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	this->SetBuffer(buffer);
 
 	return hr;
+}
+
+void FlyItAudioSourceVoice::ReloadAudio()
+{
+	SAFE_DELETE_ARRAY(this->_pbWaveData);
+	this->InitializeClass();
 }
 
 void FlyItAudioSourceVoice::SetVolume(float volume)
