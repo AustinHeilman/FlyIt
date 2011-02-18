@@ -211,18 +211,8 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 
 void FlyItAudioSourceVoice::ReloadAudio()
 {
-	// Store the current buffer settings:
-	XAUDIO2_BUFFER buffer = this->GetBuffer();
-
-	// Clean up memory for file reload
-	this->_source_voice->DestroyVoice();
-	SAFE_DELETE_ARRAY(this->_pbWaveData);
-	
-	// Reinitialize the class
-	this->InitializeClass();
-
 	// Put the buffer settings back in
-	this->SetBuffer(buffer);
+	this->SetBuffer(this->GetBuffer());
 }
 
 void FlyItAudioSourceVoice::SetVolume(float volume)
