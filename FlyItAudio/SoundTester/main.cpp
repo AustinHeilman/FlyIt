@@ -26,15 +26,9 @@ int main(int argc, char* argv[])
 	FlyItAudioSourceVoice* sound_a_player = new FlyItAudioSourceVoice(master_voice_obj, sound_a.c_str()); // Each sound needs its own source voice class.
 	std::wcout << "Source voice object initialized.." << std::endl;
 	
-	while ( !_kbhit() ) // Run until a key is pressed
-	{
-		sound_a_player->Play();
-		//sound_a_player->GetSourceVoice()->
-		std::wcout << "Playing..." << std::endl;
-		Sleep(2000);
-		sound_a_player->ReloadAudio();
-	}
-	
+	sound_a_player->Play();
+	Sleep(6000);
+		
 	delete sound_a_player;
 	delete master_voice_obj;
 	std::wcout << "Deleted the master voice object. " << std::endl;

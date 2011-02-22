@@ -92,23 +92,25 @@ private:
 };
 
 // http://msdn.microsoft.com/en-us/library/microsoft.directx_sdk.ixaudio2voicecallback.ixaudio2voicecallback%28v=VS.85%29.aspx
-class VoiceCallback : public IXAudio2VoiceCallback
+class FlyItAudioVoiceCallBack : public IXAudio2VoiceCallback
 {
 public:
-	VoiceCallback();
-	~VoiceCallback();
+	FlyItAudioVoiceCallBack();
+	~FlyItAudioVoiceCallBack();
 
 	// Methods used for call backs
-
+	void STDMETHODCALLTYPE OnStreamEnd();
 
 	//Unused methods are stubs
 	void STDMETHODCALLTYPE OnBufferEnd(void * pBufferContext) { }
 	void STDMETHODCALLTYPE OnBufferStart(void * pBufferContext) { }
 	void STDMETHODCALLTYPE OnLoopEnd(void * pBufferContext) { }
-	void STDMETHODCALLTYPE OnStreamEnd() { }
 	void STDMETHODCALLTYPE OnVoiceError(void * pBufferContext, HRESULT Error) { }
 	void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() { }
 	void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32 SamplesRequired) { }
+
+protected:
+	HANDLE _hndl_buffer_end_event;
 };
 
 HRESULT FindMediaFileCch( WCHAR* strDestPath, int cchDest, LPCWSTR strFilename );

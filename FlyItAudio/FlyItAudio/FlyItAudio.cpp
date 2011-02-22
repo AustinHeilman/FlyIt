@@ -364,6 +364,31 @@ std::wstring FlyItAudioSourceVoice::GetFilePathString()
 
 #pragma endregion
 
+#pragma region FlyItAudioVoiceCallBack
+/*---------------
+ * FlyItAudioVoiceCallBack::xyz
+ * This is what XAudio2 uses to play a sound. 
+ * It controls pitch, volume, starting, stopping, pausing, etc. at a local level.
+ *---------------
+ */
+FlyItAudioVoiceCallBack::FlyItAudioVoiceCallBack()
+{
+	this->_hndl_buffer_end_event = CreateEvent(NULL, FALSE, FALSE, NULL);
+}
+
+FlyItAudioVoiceCallBack::~FlyItAudioVoiceCallBack()
+{
+	CloseHandle(this->_hndl_buffer_end_event);
+}
+
+void FlyItAudioVoiceCallBack::OnStreamEnd()
+{
+	std::wcout << "OnStreamEnd() ran. " << std::endl;
+	SetEvent(this->_hndl_buffer_end_event);
+}
+
+#pragma endregion
+
 //****************
 // Microsoft Functions
 //***************
