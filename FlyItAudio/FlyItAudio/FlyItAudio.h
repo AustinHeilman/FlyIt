@@ -15,6 +15,7 @@
  *  4. ??
  */
 
+#include <iostream>
 #include <string>
 #include <xaudio2.h>
 #include "SDKwavefile.h"
@@ -47,25 +48,28 @@ class FlyItAudioSourceVoice;
 // http://msdn.microsoft.com/en-us/library/microsoft.directx_sdk.ixaudio2voicecallback.ixaudio2voicecallback%28v=VS.85%29.aspx
 class FlyItAudioVoiceCallBack : public IXAudio2VoiceCallback
 {
+	typedef IXAudio2VoiceCallback base;
+
 public:
 	FlyItAudioVoiceCallBack();
 	~FlyItAudioVoiceCallBack();
 
-	// Methods used for call backs
-	void STDMETHODCALLTYPE OnStreamEnd();
+	// Class utility functions
 	void AttachSourceVoice(FlyItAudioSourceVoice* sourcevoice);
-
+	
 	//Unused methods are stubs
-	void STDMETHODCALLTYPE OnBufferEnd(void * pBufferContext) { }
-	void STDMETHODCALLTYPE OnBufferStart(void * pBufferContext) { }
-	void STDMETHODCALLTYPE OnLoopEnd(void * pBufferContext) { }
-	void STDMETHODCALLTYPE OnVoiceError(void * pBufferContext, HRESULT Error) { }
-	void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() { }
-	void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32 SamplesRequired) { }
+	void STDMETHODCALLTYPE OnBufferEnd(void * pBufferContext);
+	void STDMETHODCALLTYPE OnBufferStart(void * pBufferContext);
+	void STDMETHODCALLTYPE OnLoopEnd(void * pBufferContext);
+	void STDMETHODCALLTYPE OnStreamEnd();
+	void STDMETHODCALLTYPE OnVoiceError(void * pBufferContext, HRESULT Error);
+	void STDMETHODCALLTYPE OnVoiceProcessingPassEnd();
+	void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32 SamplesRequired);
 
 protected:
 	FlyItAudioSourceVoice* _sourcevoice;
 	HANDLE _hndl_buffer_end_event;
+	HANDLE _hndl_loop_end_event;
 };
 
 class FlyItAudioSourceVoice
@@ -83,6 +87,9 @@ public:
 	float GetVolume(void);
 	void SetPitch(float pitch);
 	float GetPitch();
+
+	void SetNumLoops(UINT32 value);
+	UINT32 GetNumLoops();
 
 	void SetLooping(bool value);
 	bool GetLooping();

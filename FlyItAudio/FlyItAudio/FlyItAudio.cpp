@@ -262,6 +262,20 @@ float FlyItAudioSourceVoice::GetPitch()
 	return pitch;
 }
 
+void FlyItAudioSourceVoice::SetNumLoops(UINT32 value)
+{
+	XAUDIO2_BUFFER buffer = this->GetBuffer();
+	buffer.LoopCount = value;
+	this->SetBuffer(buffer);
+}
+
+UINT32 FlyItAudioSourceVoice::GetNumLoops()
+{
+	XAUDIO2_BUFFER buffer = this->GetBuffer();
+	return buffer.LoopCount;
+}
+
+
 void FlyItAudioSourceVoice::SetLooping(bool value)
 {
 	if ( value )
@@ -379,22 +393,53 @@ std::wstring FlyItAudioSourceVoice::GetFilePathString()
  */
 FlyItAudioVoiceCallBack::FlyItAudioVoiceCallBack()
 {
-	this->_hndl_buffer_end_event = CreateEvent(NULL, FALSE, FALSE, NULL);
 }
 
 FlyItAudioVoiceCallBack::~FlyItAudioVoiceCallBack()
 {
-	CloseHandle(this->_hndl_buffer_end_event);
 }
 
-void FlyItAudioVoiceCallBack::OnStreamEnd()
+void FlyItAudioVoiceCallBack::OnBufferEnd(void * pBufferContext)
 {
 	if ( this->_sourcevoice != NULL )
 	{
 		this->_sourcevoice->_isplaying = false;
 	}
-	SetEvent(this->_hndl_buffer_end_event);
+	//std::wcout << "OnBufferEnd(); " << std::endl;	
 }
+
+void FlyItAudioVoiceCallBack::OnBufferStart(void * pBufferContext)
+{
+	if ( this->_sourcevoice != NULL )
+	{
+		this->_sourcevoice->_isplaying = true;
+	}
+	//std::wcout << "OnBufferStart(); " << std::endl;	
+}
+
+void FlyItAudioVoiceCallBack::OnLoopEnd(void * pBufferContext)
+{
+	//std::wcout << "OnLoopEnd(); " << std::endl;	
+}
+
+void FlyItAudioVoiceCallBack::OnStreamEnd()
+{
+	//std::wcout << "OnStreamEnd(); " << std::endl;
+}
+
+void FlyItAudioVoiceCallBack::OnVoiceError(void * pBufferContext, HRESULT Error)
+{
+}
+
+void FlyItAudioVoiceCallBack::OnVoiceProcessingPassEnd()
+{
+}
+
+void FlyItAudioVoiceCallBack::OnVoiceProcessingPassStart(UINT32 SamplesRequired)
+{
+}
+
+
 
 void FlyItAudioVoiceCallBack::AttachSourceVoice(FlyItAudioSourceVoice* sourcevoice)
 {
