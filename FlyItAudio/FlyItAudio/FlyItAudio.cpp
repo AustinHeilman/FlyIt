@@ -9,7 +9,7 @@
 #define SAFE_DELETE_ARRAY(p) { if(p) { delete[] (p);   (p)=NULL; } }
 #endif
 #ifndef SAFE_RELEASE
-#define SAFE_RELEASE(p)      { if(p) { (p)->Release(); (p)=NULL; } }
+#define SAFE_RELEASE(p)	  { if(p) { (p)->Release(); (p)=NULL; } }
 #endif
 
 /*--------------------------------------------------------------------------------------
@@ -20,14 +20,14 @@
 // Convert wstring to LPCWSTR (unicode... its the painful future. I miss ANSI)
 std::wstring s2ws(const std::string& s)
 {
-    int len;
-    int slength = (int)s.length() + 1;
-    len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, 0, 0); 
-    wchar_t* buf = new wchar_t[len];
-    MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, buf, len);
-    std::wstring r(buf);
-    delete[] buf;
-    return r;
+	int len;
+	int slength = (int)s.length() + 1;
+	len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, 0, 0); 
+	wchar_t* buf = new wchar_t[len];
+	MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, buf, len);
+	std::wstring r(buf);
+	delete[] buf;
+	return r;
 }
 
 /*--------------------------------------------------------------------------------------
@@ -141,39 +141,39 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	HRESULT hr = S_OK;
 
 	//
-    // Locate the wave file
-    //
-    WCHAR strFilePath[MAX_PATH];
-    if( FAILED(hr = FindMediaFileCch(strFilePath, MAX_PATH, this->_filename)) )
-    {
+	// Locate the wave file
+	//
+	WCHAR strFilePath[MAX_PATH];
+	if( FAILED(hr = FindMediaFileCch(strFilePath, MAX_PATH, this->_filename)) )
+	{
 		std::wcerr << "Failed to find media file: " << this->_filename << std::endl;
-        return hr;
-    }
+		return hr;
+	}
 	
-    //
-    // Read in the wave file
-    //
-    if( FAILED(hr = this->_wav.Open(strFilePath, NULL, WAVEFILE_READ)) )
-    {
+	//
+	// Read in the wave file
+	//
+	if( FAILED(hr = this->_wav.Open(strFilePath, NULL, WAVEFILE_READ)) )
+	{
 		std::wcerr << "Failed reading WAV file: " << hr << " " << this->_filename << std::endl;
-        return hr;
-    }
+		return hr;
+	}
 	
-    // Get format of wave file
-    this->_pwfx = this->_wav.GetFormat();
+	// Get format of wave file
+	this->_pwfx = this->_wav.GetFormat();
 
-    // Calculate how many bytes and samples are in the wave
-    this->_cbWaveSize = this->_wav.GetSize();
+	// Calculate how many bytes and samples are in the wave
+	this->_cbWaveSize = this->_wav.GetSize();
 
-    // Read the sample data into memory
-    this->_pbWaveData = new BYTE[this->_cbWaveSize]; // This is safely deleted when class is deleted by the SAFE_RELEASE macro.
+	// Read the sample data into memory
+	this->_pbWaveData = new BYTE[this->_cbWaveSize]; // This is safely deleted when class is deleted by the SAFE_RELEASE macro.
 
-    if( FAILED(hr = this->_wav.Read( this->_pbWaveData, this->_cbWaveSize, &this->_cbWaveSize)) )
-    {
+	if( FAILED(hr = this->_wav.Read( this->_pbWaveData, this->_cbWaveSize, &this->_cbWaveSize)) )
+	{
 		std::cerr << "Failed to read WAV data: " << hr << std::endl;
 		SAFE_DELETE_ARRAY( this->_pbWaveData );
-        return hr;
-    }
+		return hr;
+	}
 
 	// Create the source voice - check for null to prevent crashes first.
 	if ( this->_mastervoice_obj == NULL )
@@ -188,21 +188,22 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	}
 
 	IXAudio2* pXaudio2 = this->_mastervoice_obj->GetIXAudio2Obj();
+	this->_callback.AttachSourceVoice(this);
 
-    if( FAILED(hr = pXaudio2->CreateSourceVoice( &this->_source_voice, this->_pwfx, 0, 50.0F)) )
-    {
+	if( FAILED(hr = pXaudio2->CreateSourceVoice( &this->_source_voice, this->_pwfx, 0, 50.0F, &this->_callback, NULL, NULL)) )
+	{
 		std::wcerr << "Error " << hr << " creating source voice." << std::endl;
 		SAFE_DELETE_ARRAY( this->_pbWaveData );
-        return hr;
-    }
+		return hr;
+	}
 
 	// Source voice should be accessible to use now - but still needs an XAUDIO2_BUFFER structure.
 
 	// Submit the wave sample data using an XAUDIO2_BUFFER structure
-    XAUDIO2_BUFFER buffer = {0};
+	XAUDIO2_BUFFER buffer = {0};
 	buffer.pAudioData = this->_pbWaveData;
-    buffer.Flags = XAUDIO2_END_OF_STREAM;  // tell the source voice not to expect any data after this buffer
-    buffer.AudioBytes = this->_cbWaveSize;
+	buffer.Flags = XAUDIO2_END_OF_STREAM;  // tell the source voice not to expect any data after this buffer
+	buffer.AudioBytes = this->_cbWaveSize;
 	
 	this->SetBuffer(buffer);
 
@@ -298,24 +299,24 @@ HRESULT FlyItAudioSourceVoice::PlayBlocking()
 	this->_isplaying = true;
 	hr = this->_source_voice->Start(0);
 
-    // Let the sound play
+	// Let the sound play
 	BOOL isRunning = TRUE;
-    while( SUCCEEDED(hr) && isRunning )
-    {
-        XAUDIO2_VOICE_STATE state;
+	while( SUCCEEDED(hr) && isRunning )
+	{
+		XAUDIO2_VOICE_STATE state;
 		this->_source_voice->GetState(&state);
-        isRunning = (state.BuffersQueued > 0) != 0;
+		isRunning = (state.BuffersQueued > 0) != 0;
 
-        // Wait till the escape key is pressed
-        if( GetAsyncKeyState(VK_ESCAPE) )
-            break;
+		// Wait till the escape key is pressed
+		if( GetAsyncKeyState(VK_ESCAPE) )
+			break;
 
-        Sleep(10);
-    }
+		Sleep(10);
+	}
 
-    // Wait till the escape key is released
-    while( GetAsyncKeyState(VK_ESCAPE) )
-        Sleep(10);
+	// Wait till the escape key is released
+	while( GetAsyncKeyState(VK_ESCAPE) )
+		Sleep(10);
 	this->_isplaying = false;
 	return hr;
 }
@@ -326,6 +327,11 @@ HRESULT FlyItAudioSourceVoice::Stop()
 	hr = this->_source_voice->Stop(0);
 	this->_isplaying = false;
 	return hr;
+}
+
+bool FlyItAudioSourceVoice::IsPlaying()
+{
+	return this->_isplaying;
 }
 
 /* Buffer information 
@@ -342,12 +348,12 @@ HRESULT FlyItAudioSourceVoice::SetBuffer(XAUDIO2_BUFFER buffer)
 	HRESULT hr = S_OK;
 	this->_buffer = buffer;
 	if( FAILED(hr = this->_source_voice->SubmitSourceBuffer(&this->_buffer)) )
-    {
-        std::wcerr << "Error " << hr << " submitting source buffer." << std::endl;
+	{
+		std::wcerr << "Error " << hr << " submitting source buffer." << std::endl;
 		this->_source_voice->DestroyVoice();
-        SAFE_DELETE_ARRAY(this->_pbWaveData);
-        return hr;
-    }
+		SAFE_DELETE_ARRAY(this->_pbWaveData);
+		return hr;
+	}
 
 	return hr;
 }
@@ -383,8 +389,16 @@ FlyItAudioVoiceCallBack::~FlyItAudioVoiceCallBack()
 
 void FlyItAudioVoiceCallBack::OnStreamEnd()
 {
-	std::wcout << "OnStreamEnd() ran. " << std::endl;
+	if ( this->_sourcevoice != NULL )
+	{
+		this->_sourcevoice->_isplaying = false;
+	}
 	SetEvent(this->_hndl_buffer_end_event);
+}
+
+void FlyItAudioVoiceCallBack::AttachSourceVoice(FlyItAudioSourceVoice* sourcevoice)
+{
+	this->_sourcevoice = sourcevoice;
 }
 
 #pragma endregion
@@ -398,74 +412,74 @@ void FlyItAudioVoiceCallBack::OnStreamEnd()
 //--------------------------------------------------------------------------------------
 HRESULT FindMediaFileCch( WCHAR* strDestPath, int cchDest, LPCWSTR strFilename )
 {
-    bool bFound = false;
+	bool bFound = false;
 
-    if( NULL == strFilename || strFilename[0] == 0 || NULL == strDestPath || cchDest < 10 )
-        return E_INVALIDARG;
+	if( NULL == strFilename || strFilename[0] == 0 || NULL == strDestPath || cchDest < 10 )
+		return E_INVALIDARG;
 
-    // Get the exe name, and exe path
-    WCHAR strExePath[MAX_PATH] = {0};
-    WCHAR strExeName[MAX_PATH] = {0};
-    WCHAR* strLastSlash = NULL;
-    GetModuleFileName( NULL, strExePath, MAX_PATH );
-    strExePath[MAX_PATH - 1] = 0;
-    strLastSlash = wcsrchr( strExePath, TEXT( '\\' ) );
-    if( strLastSlash )
-    {
-        wcscpy_s( strExeName, MAX_PATH, &strLastSlash[1] );
+	// Get the exe name, and exe path
+	WCHAR strExePath[MAX_PATH] = {0};
+	WCHAR strExeName[MAX_PATH] = {0};
+	WCHAR* strLastSlash = NULL;
+	GetModuleFileName( NULL, strExePath, MAX_PATH );
+	strExePath[MAX_PATH - 1] = 0;
+	strLastSlash = wcsrchr( strExePath, TEXT( '\\' ) );
+	if( strLastSlash )
+	{
+		wcscpy_s( strExeName, MAX_PATH, &strLastSlash[1] );
 
-        // Chop the exe name from the exe path
-        *strLastSlash = 0;
+		// Chop the exe name from the exe path
+		*strLastSlash = 0;
 
-        // Chop the .exe from the exe name
-        strLastSlash = wcsrchr( strExeName, TEXT( '.' ) );
-        if( strLastSlash )
-            *strLastSlash = 0;
-    }
+		// Chop the .exe from the exe name
+		strLastSlash = wcsrchr( strExeName, TEXT( '.' ) );
+		if( strLastSlash )
+			*strLastSlash = 0;
+	}
 
-    wcscpy_s( strDestPath, cchDest, strFilename );
-    if( GetFileAttributes( strDestPath ) != 0xFFFFFFFF )
-        return S_OK;
+	wcscpy_s( strDestPath, cchDest, strFilename );
+	if( GetFileAttributes( strDestPath ) != 0xFFFFFFFF )
+		return S_OK;
 
-    // Search all parent directories starting at .\ and using strFilename as the leaf name
-    WCHAR strLeafName[MAX_PATH] = {0};
-    wcscpy_s( strLeafName, MAX_PATH, strFilename );
+	// Search all parent directories starting at .\ and using strFilename as the leaf name
+	WCHAR strLeafName[MAX_PATH] = {0};
+	wcscpy_s( strLeafName, MAX_PATH, strFilename );
 
-    WCHAR strFullPath[MAX_PATH] = {0};
-    WCHAR strFullFileName[MAX_PATH] = {0};
-    WCHAR strSearch[MAX_PATH] = {0};
-    WCHAR* strFilePart = NULL;
+	WCHAR strFullPath[MAX_PATH] = {0};
+	WCHAR strFullFileName[MAX_PATH] = {0};
+	WCHAR strSearch[MAX_PATH] = {0};
+	WCHAR* strFilePart = NULL;
 
-    GetFullPathName( L".", MAX_PATH, strFullPath, &strFilePart );
-    if( strFilePart == NULL )
-        return E_FAIL;
+	GetFullPathName( L".", MAX_PATH, strFullPath, &strFilePart );
+	if( strFilePart == NULL )
+		return E_FAIL;
 
-    while( strFilePart != NULL && *strFilePart != '\0' )
-    {
-        swprintf_s( strFullFileName, MAX_PATH, L"%s\\%s", strFullPath, strLeafName );
-        if( GetFileAttributes( strFullFileName ) != 0xFFFFFFFF )
-        {
-            wcscpy_s( strDestPath, cchDest, strFullFileName );
-            bFound = true;
-            break;
-        }
+	while( strFilePart != NULL && *strFilePart != '\0' )
+	{
+		swprintf_s( strFullFileName, MAX_PATH, L"%s\\%s", strFullPath, strLeafName );
+		if( GetFileAttributes( strFullFileName ) != 0xFFFFFFFF )
+		{
+			wcscpy_s( strDestPath, cchDest, strFullFileName );
+			bFound = true;
+			break;
+		}
 
-        swprintf_s( strFullFileName, MAX_PATH, L"%s\\%s\\%s", strFullPath, strExeName, strLeafName );
-        if( GetFileAttributes( strFullFileName ) != 0xFFFFFFFF )
-        {
-            wcscpy_s( strDestPath, cchDest, strFullFileName );
-            bFound = true;
-            break;
-        }
+		swprintf_s( strFullFileName, MAX_PATH, L"%s\\%s\\%s", strFullPath, strExeName, strLeafName );
+		if( GetFileAttributes( strFullFileName ) != 0xFFFFFFFF )
+		{
+			wcscpy_s( strDestPath, cchDest, strFullFileName );
+			bFound = true;
+			break;
+		}
 
-        swprintf_s( strSearch, MAX_PATH, L"%s\\..", strFullPath );
-        GetFullPathName( strSearch, MAX_PATH, strFullPath, &strFilePart );
-    }
-    if( bFound )
-        return S_OK;
+		swprintf_s( strSearch, MAX_PATH, L"%s\\..", strFullPath );
+		GetFullPathName( strSearch, MAX_PATH, strFullPath, &strFilePart );
+	}
+	if( bFound )
+		return S_OK;
 
-    // On failure, return the file as the path but also return an error code
-    wcscpy_s( strDestPath, cchDest, strFilename );
+	// On failure, return the file as the path but also return an error code
+	wcscpy_s( strDestPath, cchDest, strFilename );
 
-    return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
+	return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
 }

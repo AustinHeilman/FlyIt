@@ -27,7 +27,11 @@ int main(int argc, char* argv[])
 	std::wcout << "Source voice object initialized.." << std::endl;
 	
 	sound_a_player->Play();
-	Sleep(6000);
+	while ( sound_a_player->IsPlaying() && !_kbhit() )
+	{
+		std::wcout << "Playing..." << std::endl;
+		Sleep(100);
+	}
 		
 	delete sound_a_player;
 	delete master_voice_obj;
