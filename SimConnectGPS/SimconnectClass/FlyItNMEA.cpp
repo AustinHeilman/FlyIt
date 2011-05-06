@@ -91,13 +91,13 @@ std::string FlyItNMEA::MakeNMEAString(void)
 	std::string utctime = toString(newtime.tm_hour)+toString(newtime.tm_min)+toString(newtime.tm_sec)+".00";
 
 	// These convince the GPS it has satellites talking to it
-	std::string gpgga = "$GPGGA,"+utctime+","+lat+","+this->_northsouth+","+lon+","+this->_eastwest+",1,04,0.1,"+alt+",M,,,,0000";
+	std::string gpgga = "$GPGGA,"+utctime+","+lat+","+this->_northsouth+","+lon+","+this->_eastwest+",1,04,1.0,"+alt+",M,,,,0000";
 	gpgga += GenerateCheckSum(gpgga)+"\r\n";
 
 	std::string gpgll = "$GPGLL,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+","+utctime+",A";
 	gpgll += GenerateCheckSum(gpgll)+"\r\n";
 
-	std::string gpgsa = "$GPGSA,A,3,01,20,19,13,,,,,,,,,40.4,24.4,32.2*0A\r\n";
+	std::string gpgsa = "$GPGSA,A,3,01,20,19,13,,,,,,,,,1.0,1.0,1.0*0A\r\n";
 
 	// GPRMC Position data
 	std::string gprmc = "$GPRMC,092204.999,A,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+","+knots+","+angle+","+utctime+",,";
