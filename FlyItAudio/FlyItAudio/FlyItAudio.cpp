@@ -48,9 +48,11 @@ FlyItAudioMasterVoice::FlyItAudioMasterVoice()
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
 
 	this->_flags = 0x0;
+	/*
 	#ifdef _DEBUG 
 		_flags |= XAUDIO2_DEBUG_ENGINE;
 	#endif
+	*/
 	
 		HRESULT hr;
 	if ( FAILED(hr = XAudio2Create(&this->_pXAudio2, this->_flags)) )

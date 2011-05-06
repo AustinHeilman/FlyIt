@@ -18,7 +18,8 @@ int main(int argc, char* argv[])
 	#endif
 	Header(argc, argv);
 
-	std::wstring sound_a = L"..\\..\\bmtouch3A.wav";
+	//std::wstring sound_a = L"..\\..\\bmtouch3A.wav";
+	std::wstring sound_a = L"E:\\Microsoft Flight Simulator X\\SimObjects\\Rotorcraft\\Robinson_R22\\sound\\r22_rpm3_rotor.wav";
 	
 	FlyItAudioMasterVoice* master_voice_obj = new FlyItAudioMasterVoice(); // You only need one instance of this class
 	std::wcout << "Master voice object initialized.." << std::endl;
@@ -26,13 +27,18 @@ int main(int argc, char* argv[])
 	FlyItAudioSourceVoice* sound_a_player = new FlyItAudioSourceVoice(master_voice_obj, sound_a.c_str()); // Each sound needs its own source voice class.
 	std::wcout << "Source voice object initialized.." << std::endl;
 	
+	sound_a_player->GetSourceVoice()->FlushSourceBuffers();
+
 	sound_a_player->SetLooping(true);
 	sound_a_player->Play();
 	
+	double count = 20;
 	while ( sound_a_player->IsPlaying() && !_kbhit() )
 	{
-		std::wcout << "Playing..." << std::endl;
-		Sleep(100);
+		count -= 0.1;
+		sound_a_player->SetPitch(count);
+		std::wcout << "Playing... " << count <<  std::endl;
+		Sleep(300);
 	}
 		
 	delete sound_a_player;
