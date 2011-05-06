@@ -88,10 +88,10 @@ std::string FlyItNMEA::MakeNMEAString(void)
 	__int64 ltime;
 	_time64(&ltime);
 	_gmtime64_s(&newtime, &ltime);
-	std::string utctime = toString(newtime.tm_hour)+toString(newtime.tm_min)+toString(newtime.tm_sec);
+	std::string utctime = toString(newtime.tm_hour)+toString(newtime.tm_min)+toString(newtime.tm_sec)+".00";
 
 	// These convince the GPS it has satellites talking to it
-	std::string gpgga = "$GPGGA,092204.999,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+",1,04,0.1,"+alt+",M,,,,0000";
+	std::string gpgga = "$GPGGA,"+utctime+","+lat+","+this->_northsouth+","+lon+","+this->_eastwest+",1,04,0.1,"+alt+",M,,,,0000";
 	gpgga += GenerateCheckSum(gpgga)+"\r\n";
 
 	std::string gpgll = "$GPGLL,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+","+utctime+",A";
