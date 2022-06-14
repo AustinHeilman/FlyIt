@@ -1,0 +1,11 @@
+obj/
+bin/
+.vs/
+.config/
+packages/
+*.suo
+*.user
+*.obj
+*.dll
+*.exe
+_Resharper.*
