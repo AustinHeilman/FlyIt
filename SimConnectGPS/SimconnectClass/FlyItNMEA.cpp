@@ -1,5 +1,9 @@
-#include "stdafx.h";
+#include "stdafx.h"
 #include "FlyItNMEA.h"
+
+#include <cmath>
+#include <cstdio>
+#include <ctime>
 
 /*
 	Sites for NMEA information:
@@ -8,21 +12,29 @@
 
 */
 
-FlyItNMEA::FlyItNMEA(double lat=0.0, double lon=0.0, double speed=0.0, double angle=0.0, double altitude=0.0)
+namespace
+{
+	// Formats a value with a fixed number of decimals, zero padded to a minimum total width.
+	std::string FormatFixed(double value, int width, int decimals)
+	{
+		char buffer[64];
+		_snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "%0*.*f", width, decimals, value);
+		return std::string(buffer);
+	}
+}
+
+FlyItNMEA::FlyItNMEA(double lat, double lon, double speed, double angle, double altitude)
+	: _lat(0.0), _lon(0.0), _knots(0.0), _angle(0.0), _altitude(0.0), _northsouth('N'), _eastwest('E')
 {
 	SetLatitude(lat);
 	SetLongitude(lon);
 	SetAngle(angle);
 	SetSpeed(speed);
 	SetAltitude(altitude);
-
-	this->_nmea_string = NULL;
 }
 
 FlyItNMEA::~FlyItNMEA()
 {
-	if ( this->_nmea_string != NULL )
-		delete[] _nmea_string;
 }
 
 void FlyItNMEA::SetLatitude(double lat)
@@ -51,7 +63,7 @@ void FlyItNMEA::SetSpeed(double speed)
 
 void FlyItNMEA::SetAngle(double angle)
 {
-	// Bobby was correct on it wanting degrees.
+	// The GPS wants degrees (not radians).
 	this->_angle = angle;
 }
 
@@ -69,38 +81,48 @@ void FlyItNMEA::SetEastWest(char which)
 
 void FlyItNMEA::SetAltitude(double altitude)
 {
-	// Flight sim seems to be sending feet above sea level.
+	// Flight sim sends feet above sea level.
 	// The GPS format wants meters above sea level.
 	this->_altitude = (altitude * 0.3048);
 }
 
 std::string FlyItNMEA::MakeNMEAString(void)
 {
-	std::string lat = toString(this->_lat);
-	std::string lon = toString(this->_lon);
-	std::string knots = toString(this->_knots);
-	std::string angle = toString(this->_angle);
-	std::string alt = toString(this->_altitude);
+	// NMEA wants ddmm.mmmm for latitude and dddmm.mmmm for longitude, zero padded.
+	std::string lat = FormatFixed(this->_lat, 9, 4);
+	std::string lon = FormatFixed(this->_lon, 10, 4);
+	std::string knots = FormatFixed(this->_knots, 1, 2);
+	std::string angle = FormatFixed(this->_angle, 1, 1);
+	std::string alt = FormatFixed(this->_altitude, 1, 1);
 
-	// Let the GPS know what the local system time is.
+	// Let the GPS know what the local system time is (UTC).
 	// To-do: Maybe make it use the time in FlightSim to feel more simulatorish?
 	struct tm newtime;
 	__int64 ltime;
 	_time64(&ltime);
 	_gmtime64_s(&newtime, &ltime);
-	std::string utctime = toString(newtime.tm_hour)+toString(newtime.tm_min)+toString(newtime.tm_sec)+".00";
+
+	char buffer[32];
+	_snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "%02d%02d%02d.00", newtime.tm_hour, newtime.tm_min, newtime.tm_sec);
+	std::string utctime = buffer;
+	_snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "%02d%02d%02d", newtime.tm_mday, newtime.tm_mon + 1, newtime.tm_year % 100);
+	std::string utcdate = buffer;
+
+	const std::string northsouth(1, this->_northsouth);
+	const std::string eastwest(1, this->_eastwest);
 
 	// These convince the GPS it has satellites talking to it
-	std::string gpgga = "$GPGGA,"+utctime+","+lat+","+this->_northsouth+","+lon+","+this->_eastwest+",1,04,1.0,"+alt+",M,,,,0000";
+	std::string gpgga = "$GPGGA,"+utctime+","+lat+","+northsouth+","+lon+","+eastwest+",1,04,1.0,"+alt+",M,,,,0000";
 	gpgga += GenerateCheckSum(gpgga)+"\r\n";
 
-	std::string gpgll = "$GPGLL,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+","+utctime+",A";
+	std::string gpgll = "$GPGLL,"+lat+","+northsouth+","+lon+","+eastwest+","+utctime+",A";
 	gpgll += GenerateCheckSum(gpgll)+"\r\n";
 
-	std::string gpgsa = "$GPGSA,A,3,01,20,19,13,,,,,,,,,1.0,1.0,1.0*0A\r\n";
+	std::string gpgsa = "$GPGSA,A,3,01,20,19,13,,,,,,,,,1.0,1.0,1.0";
+	gpgsa += GenerateCheckSum(gpgsa)+"\r\n";
 
 	// GPRMC Position data
-	std::string gprmc = "$GPRMC,092204.999,A,"+lat+","+this->_northsouth+","+lon+","+this->_eastwest+","+knots+","+angle+","+utctime+",,";
+	std::string gprmc = "$GPRMC,"+utctime+",A,"+lat+","+northsouth+","+lon+","+eastwest+","+knots+","+angle+","+utcdate+",,";
 	gprmc += GenerateCheckSum(gprmc)+"\r\n";
 	
 	//Combine all the commands 
@@ -109,60 +131,47 @@ std::string FlyItNMEA::MakeNMEAString(void)
 
 const char* FlyItNMEA::MakeNMEACharArrayString(void)
 {
-	if ( _nmea_string != NULL )
-		delete[] _nmea_string;
-
-	std::string pos = MakeNMEAString();
-	_nmea_string = new char[pos.length()+1];
-	//strcpy(_nmea_string, pos.c_str());	
-	strcpy_s(_nmea_string, pos.length()+1, pos.c_str());
-
-	return _nmea_string;
+	this->_nmea_string = MakeNMEAString();
+	return this->_nmea_string.c_str();
 }
 
-std::string FlyItNMEA::GenerateCheckSum(std::string command)
+std::string FlyItNMEA::GenerateCheckSum(const std::string& command)
 {
 	// Example: $GPRMC,092204.999,A,4250.5589,S,14718.5084,E,0.00,89.68,211200,,*25\r\n
-	// Adds what comes after the asterisk * 
-	// Loop through all characters to get a checksum
-
-	// Not a lot of error checking here... oh well!
-	int checksum = 0;
+	// The checksum is the XOR of every character between the '$' and the '*',
+	// written as two uppercase hex digits after the asterisk.
+	unsigned char checksum = 0;
 	
-	for ( std::string::iterator iter = command.begin(); iter != command.end(); iter++ )
+	for ( std::string::const_iterator iter = command.begin(); iter != command.end(); ++iter )
 	{
 		if ( *iter == '$' )
-		{
-			// Skip the dollar sign
-			continue;
-		}
-		else if ( *iter == '*' )
-		{
-			// Stop processing before the little star doodad
-			break;
-		}
-		else
-		{
-			// XOR! YAY
-			checksum ^= *iter;
-		}
+			continue; // Skip the dollar sign
+		if ( *iter == '*' )
+			break; // Stop before the asterisk
+
+		checksum ^= static_cast<unsigned char>(*iter);
 	}
 
-	char buffer[4];
-	_itoa_s(checksum, buffer, 16); // Convert to base 16
-	return std::string("*")+std::string(buffer);
+	char buffer[8];
+	_snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "*%02X", checksum);
+	return std::string(buffer);
 }
 
 double FlyItNMEA::ConvertCoordToNMEA(double coord)
 {
 	// SimConnect gives the coordinate in decimal-degrees.
-	// First convert to Degrees decimal-minutes
-	int D = int(coord); // Degrees
-	double m = (coord-D) * 60; // Minutes
-	
-	// Then convert to NMEA format
-	int A = 100 * abs(D);
-	double nmea = A + abs(m);
+	// Convert to degrees + decimal-minutes, packed as dddmm.mmmm. The sign is
+	// carried separately by N/S and E/W, so only the magnitude is used here.
+	double magnitude = std::fabs(coord);
+	int degrees = static_cast<int>(magnitude);
 
-	return nmea;
+	// Round the minutes to the 4 decimals we print, so 59.99996 can't print as "60.0000".
+	double minutes = std::floor((magnitude - degrees) * 60.0 * 10000.0 + 0.5) / 10000.0;
+	if ( minutes >= 60.0 )
+	{
+		minutes -= 60.0;
+		++degrees;
+	}
+
+	return 100.0 * degrees + minutes;
 }

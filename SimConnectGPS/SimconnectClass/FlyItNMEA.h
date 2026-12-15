@@ -1,38 +1,35 @@
 #ifndef _FlyItNMEA_CLASS
 #define _FlyItNMEA_CLASS
 
-#include <iostream>
-#include <iomanip>
 #include <string>
-#include <sstream>
-#include <math.h>
-#include <ctime>
 
-#define UTC (0)
-
+// Builds the NMEA 0183 sentences (GPGGA, GPGLL, GPGSA, GPRMC) that make a GPS
+// receiver think it is talking to satellites, from a simulated position.
 class FlyItNMEA
 {
 public:
-	FlyItNMEA(double lat, double lon, double speed, double angle, double altitude);
+	FlyItNMEA(double lat = 0.0, double lon = 0.0, double speed = 0.0, double angle = 0.0, double altitude = 0.0);
 	~FlyItNMEA(void);
 
-	void SetLatitude(double lat); // Latitude e.g. "4807.038" for 48 deg 07.038' (Positive implies N, negative S)
-	void SetLongitude(double lon); // Longitude e.g. "01131.000"  Longitude 11 deg 31.000' (Positive implies E, negative W)
+	void SetLatitude(double lat); // Decimal degrees (positive implies N, negative S). Stored as NMEA ddmm.mmmm
+	void SetLongitude(double lon); // Decimal degrees (positive implies E, negative W). Stored as NMEA dddmm.mmmm
 	void SetSpeed(double speed); // Speed over the ground in meters per second (converts to knots)
-	void SetAngle(double angle); // 084.4 Track angle in degrees True
-	void SetNorthSouth(char which); // 'N' or 'S' - Set when setLatitude() is called
+	void SetAngle(double angle); // Track angle in degrees True, e.g. 84.4
+	void SetNorthSouth(char which); // 'N' or 'S' - Set when SetLatitude() is called
 	void SetEastWest(char which); // 'E' or 'W' - Set when SetLongitude() is called
-	void SetAltitude(double alt); // Altitude
+	void SetAltitude(double alt); // Altitude in feet (converted to meters)
 		
-	std::string MakeNMEAString(void); // Returns a std::string for the NMEA command.
-	const char* MakeNMEACharArrayString(void); // Returns a character array string for the NMEA command.
+	std::string MakeNMEAString(void); // Returns the NMEA sentences as a std::string.
 
-	
+	// Returns the NMEA sentences as a C string. The pointer belongs to this object and
+	// stays valid until the next call to this function or until the object is destroyed.
+	const char* MakeNMEACharArrayString(void);
+
 protected:
-	std::string GenerateCheckSum(std::string command);
+	std::string GenerateCheckSum(const std::string& command);
 	double ConvertCoordToNMEA(double coord);
 	
-	char* _nmea_string;
+	std::string _nmea_string; // Backing storage for MakeNMEACharArrayString()
 
 	double _lat;
 	double _lon;
@@ -45,15 +42,5 @@ protected:
 
 private:
 };
-
-// Used to convert numerics to a string
-template<typename T>
-std::string toString(T val)
-{
-	std::stringstream sstr;
-	sstr << val;
-
-	return sstr.str();
-}
 
 #endif
