@@ -1,73 +1,81 @@
+// SoundTester - small console harness for the FlyItAudio library.
+//
+// Usage: SoundTester <path-to-wav-file>
+// Loops the sound and sweeps its pitch down until a key is pressed.
+
+#include <windows.h>
 #include <iostream>
 #include <iomanip>
 #include <string>
 #include <conio.h>
 #include "FlyItAudio.h"
 
-// Function prototypes
-void ExampleOne(std::wstring sound_path, FlyItAudioMasterVoice* master_voice_obj);
-void ExampleTwo(std::wstring sound_path, FlyItAudioMasterVoice* master_voice_obj);
-
-void Header(int argc, char* argv[]);
-void Footer();
+static void Header(int argc, char* argv[]);
+static void Footer();
 
 int main(int argc, char* argv[]) 
 {
-	#ifndef _DEBUG
-	ShowWindow(GetConsoleWindow(), SW_HIDE);
-	#endif
 	Header(argc, argv);
 
-	//std::wstring sound_a = L"..\\..\\bmtouch3A.wav";
-	std::wstring sound_a = L"E:\\Microsoft Flight Simulator X\\SimObjects\\Rotorcraft\\Robinson_R22\\sound\\r22_rpm3_rotor.wav";
-	
-	FlyItAudioMasterVoice* master_voice_obj = new FlyItAudioMasterVoice(); // You only need one instance of this class
-	std::wcout << "Master voice object initialized.." << std::endl;
-
-	FlyItAudioSourceVoice* sound_a_player = new FlyItAudioSourceVoice(master_voice_obj, sound_a.c_str()); // Each sound needs its own source voice class.
-	std::wcout << "Source voice object initialized.." << std::endl;
-	
-	sound_a_player->GetSourceVoice()->FlushSourceBuffers();
-
-	sound_a_player->SetLooping(true);
-	sound_a_player->Play();
-	
-	double count = 20;
-	while ( sound_a_player->IsPlaying() && !_kbhit() )
+	if ( argc < 2 )
 	{
-		count -= 0.1;
-		sound_a_player->SetPitch(count);
-		std::wcout << "Playing... " << count <<  std::endl;
+		std::wcerr << L"Usage: SoundTester <path-to-wav-file>" << std::endl;
+		return 1;
+	}
+
+	std::wstring sound_a = s2ws(argv[1]);
+
+	// You only need one master voice. Each sound needs its own source voice.
+	// Both live on the stack, so they are cleaned up on every exit path. Declaration
+	// order matters: the source voice is destroyed first, then the master voice.
+	FlyItAudioMasterVoice master_voice_obj;
+	if ( !master_voice_obj.IsValid() )
+	{
+		std::wcerr << L"Could not initialize the audio engine." << std::endl;
+		return 2;
+	}
+	std::wcout << L"Master voice object initialized.." << std::endl;
+
+	FlyItAudioSourceVoice sound_a_player(&master_voice_obj, sound_a.c_str());
+	if ( !sound_a_player.IsValid() )
+	{
+		std::wcerr << L"Could not load " << sound_a << std::endl;
+		return 3;
+	}
+	std::wcout << L"Source voice object initialized.." << std::endl;
+
+	sound_a_player.SetLooping(true);
+	sound_a_player.Play();
+	
+	// Sweep the pitch from double speed down to half speed.
+	double pitch = 2.0;
+	while ( sound_a_player.IsPlaying() && !_kbhit() && pitch >= 0.5 )
+	{
+		sound_a_player.SetPitch((float)pitch);
+		std::wcout << L"Playing... pitch " << pitch << std::endl;
+		pitch -= 0.05;
 		Sleep(300);
 	}
-		
-	delete sound_a_player;
-	delete master_voice_obj;
-	std::wcout << "Deleted the master voice object. " << std::endl;
-		
+
+	sound_a_player.Stop();
 	Footer();
-
-	#ifndef _DEBUG
-	ShowWindow(GetConsoleWindow(), SW_RESTORE);
-	#endif
-
 	return 0;
 }
 
-void Header(int argc, char* argv[])
+static void Header(int argc, char* argv[])
 {
-	std::wcout << "Running:" << argv[0] << std::endl;
-	std::wcout << "Arguments:" << std::endl;
-	for ( int i=0; i < argc; ++i )
+	std::wcout << L"Running: " << argv[0] << std::endl;
+	std::wcout << L"Arguments:" << std::endl;
+	for ( int i = 0; i < argc; ++i )
 	{
-		std::wcout << std::setw(3) << std::setfill(L' ') << i << " : " << argv[i] << std::endl;
+		std::wcout << std::setw(3) << std::setfill(L' ') << i << L" : " << argv[i] << std::endl;
 	}
 	
-	std::wcout << std::setw(80) << std::setfill(L'Í') << "Í" << std::endl;
+	std::wcout << std::wstring(80, L'=') << std::endl;
 }
 
-void Footer()
+static void Footer()
 {
-	std::wcout << std::endl << std::setw(80) << std::setfill(L'Í') << "Í";
-	std::wcout << "Execution complete." << std::endl;
+	std::wcout << std::wstring(80, L'=') << std::endl;
+	std::wcout << L"Execution complete." << std::endl;
 }

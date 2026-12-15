@@ -9,10 +9,14 @@
  *	1. Support enumerating of output/input audio devices easily
  *		http://msdn.microsoft.com/en-us/library/ee415776%28v=vs.85%29.aspx
  *
- *  2. Support larger .WAV files ??
+ *  2. Support larger .WAV files (stream from disk instead of loading the whole file)
  *		http://msdn.microsoft.com/en-us/library/microsoft.directx_sdk.xaudio2.waveformatex%28v=vs.85%29.aspx
- *  3. ??
- *  4. ??
+ *
+ * Lifetime rules:
+ *  - Create one FlyItAudioMasterVoice, then any number of FlyItAudioSourceVoice objects.
+ *  - Destroy every source voice BEFORE the master voice it was created with.
+ *  - Check IsValid() after construction; a voice that failed to load is inert (calls fail safely).
+ *  - The classes own native resources and are not copyable.
  */
 
 #include <iostream>
@@ -35,13 +39,19 @@ public:
 	void SetMasterVolume(float volume);
 	float GetMasterVolume(void);
 
+	bool IsValid(void) const; // true if the XAudio2 engine and mastering voice were created
+
 protected:
 	IXAudio2* _pXAudio2;
 	IXAudio2MasteringVoice* _pMasteringVoice;
 
 	UINT32 _flags;
+	bool _comInitialized; // true if we must balance CoInitializeEx with CoUninitialize
 
 private:
+	// Not copyable (owns COM objects)
+	FlyItAudioMasterVoice(const FlyItAudioMasterVoice&);
+	FlyItAudioMasterVoice& operator=(const FlyItAudioMasterVoice&);
 };
 
 class FlyItAudioSourceVoice;
@@ -68,8 +78,11 @@ public:
 
 protected:
 	FlyItAudioSourceVoice* _sourcevoice;
-	HANDLE _hndl_buffer_end_event;
-	HANDLE _hndl_loop_end_event;
+
+private:
+	// Not copyable
+	FlyItAudioVoiceCallBack(const FlyItAudioVoiceCallBack&);
+	FlyItAudioVoiceCallBack& operator=(const FlyItAudioVoiceCallBack&);
 };
 
 class FlyItAudioSourceVoice
@@ -94,6 +107,8 @@ public:
 	void SetLooping(bool value);
 	bool GetLooping();
 
+	bool IsValid(void) const; // true if the sound file was loaded and the voice created
+
 	HRESULT Play();
 	HRESULT PlayBlocking();
 	HRESULT Stop();
@@ -110,9 +125,9 @@ protected:
 	HRESULT InitializeClass();
 
 protected:
-	FlyItAudioMasterVoice* _mastervoice_obj; // Pointer to master voice class
-	IXAudio2SourceVoice* _source_voice; // Pointer to direct X source voice 
-	LPCWSTR _filename; // Filename being played
+	FlyItAudioMasterVoice* _mastervoice_obj; // Pointer to master voice class (not owned)
+	IXAudio2SourceVoice* _source_voice; // Pointer to direct X source voice (destroyed in destructor)
+	std::wstring _filename; // Filename being played (copied, so the caller's string may go away)
 
 	// Handled by InitializeClass()
 	CWaveFile _wav; // Wave file handler
@@ -122,12 +137,18 @@ protected:
 	XAUDIO2_BUFFER _buffer; // http://msdn.microsoft.com/en-us/library/microsoft.directx_sdk.xaudio2.xaudio2_buffer%28v=vs.85%29.aspx
 
 	// Class properties
-	bool _isplaying;
+	volatile bool _isplaying; // written from the XAudio2 callback thread
 
 	FlyItAudioVoiceCallBack _callback;
 
 private:
+	// Not copyable (owns the wave data and an XAudio2 voice)
+	FlyItAudioSourceVoice(const FlyItAudioSourceVoice&);
+	FlyItAudioSourceVoice& operator=(const FlyItAudioSourceVoice&);
 };
+
+// Convert a narrow (ANSI code page) string to a wide string.
+std::wstring s2ws(const std::string& s);
 
 HRESULT FindMediaFileCch( WCHAR* strDestPath, int cchDest, LPCWSTR strFilename );
 

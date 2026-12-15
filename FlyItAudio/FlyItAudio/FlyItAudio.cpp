@@ -1,5 +1,6 @@
 #include "FlyItAudio.h"
 #include <Windows.h>
+#include <string.h>
 #include <iostream>
 
 //--------------------------------------------------------------------------------------
@@ -17,16 +18,18 @@
 //--------------------------------------------------------------------------------------
 */
 
-// Convert wstring to LPCWSTR (unicode... its the painful future. I miss ANSI)
+// Convert a narrow (ANSI code page) string to a wide string.
 std::wstring s2ws(const std::string& s)
 {
-	int len;
-	int slength = (int)s.length() + 1;
-	len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, 0, 0); 
-	wchar_t* buf = new wchar_t[len];
-	MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, buf, len);
-	std::wstring r(buf);
-	delete[] buf;
+	if ( s.empty() )
+		return std::wstring();
+
+	int len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), (int)s.length(), NULL, 0);
+	if ( len <= 0 )
+		return std::wstring();
+
+	std::wstring r(len, L'\0');
+	MultiByteToWideChar(CP_ACP, 0, s.c_str(), (int)s.length(), &r[0], len);
 	return r;
 }
 
@@ -44,25 +47,25 @@ std::wstring s2ws(const std::string& s)
  *---------------
  */
 FlyItAudioMasterVoice::FlyItAudioMasterVoice()
+	: _pXAudio2(NULL), _pMasteringVoice(NULL), _flags(0), _comInitialized(false)
 {
-	CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	// S_FALSE (already initialized on this thread) still needs a matching CoUninitialize.
+	// RPC_E_CHANGED_MODE is a failure and must NOT be balanced.
+	_comInitialized = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
 
-	this->_flags = 0x0;
-	/*
-	#ifdef _DEBUG 
-		_flags |= XAUDIO2_DEBUG_ENGINE;
-	#endif
-	*/
-	
-		HRESULT hr;
+	HRESULT hr;
 	if ( FAILED(hr = XAudio2Create(&this->_pXAudio2, this->_flags)) )
 	{
-		std::wcerr << "FlyItAudioMasterVoice::InitializeAudio() - Failed to init XAudio 2 engine. " << hr << std::endl;
+		std::wcerr << L"FlyItAudioMasterVoice - Failed to init XAudio 2 engine. " << hr << std::endl;
+		this->_pXAudio2 = NULL;
+		return;
 	}
-	//The mastering voices encapsulates an audio device, and is the ultimate destination for all audio that passes through an audio graph.
+
+	// The mastering voice encapsulates an audio device, and is the ultimate destination for all audio that passes through an audio graph.
 	if ( FAILED(hr = _pXAudio2->CreateMasteringVoice(&this->_pMasteringVoice)) )
 	{
-		std::wcerr << "FlyItAudioMasterVoice::InitializeAudio() - Failed to create mastering voice. " << hr << std::endl;
+		std::wcerr << L"FlyItAudioMasterVoice - Failed to create mastering voice. " << hr << std::endl;
+		this->_pMasteringVoice = NULL;
 		SAFE_RELEASE(this->_pXAudio2);
 	}
 }
@@ -70,10 +73,20 @@ FlyItAudioMasterVoice::FlyItAudioMasterVoice()
 FlyItAudioMasterVoice::~FlyItAudioMasterVoice()
 {
 	if ( this->_pMasteringVoice != NULL )
+	{
 		this->_pMasteringVoice->DestroyVoice();
+		this->_pMasteringVoice = NULL;
+	}
 
 	SAFE_RELEASE(this->_pXAudio2);
-	CoUninitialize();
+
+	if ( this->_comInitialized )
+		CoUninitialize();
+}
+
+bool FlyItAudioMasterVoice::IsValid() const
+{
+	return this->_pXAudio2 != NULL && this->_pMasteringVoice != NULL;
 }
 
 IXAudio2* FlyItAudioMasterVoice::GetIXAudio2Obj()
@@ -90,7 +103,7 @@ void FlyItAudioMasterVoice::SetMasterVolume(float volume)
 {
 	if ( this->_pMasteringVoice == NULL )
 	{
-		std::wcerr << "FlyItAudioMasterVoice::SetMasterVolume - Error - mastering voice is null. Thats naughty!" << std::endl;
+		std::wcerr << "FlyItAudioMasterVoice::SetMasterVolume - Error - mastering voice is null." << std::endl;
 		return;
 	}
 
@@ -101,8 +114,8 @@ float FlyItAudioMasterVoice::GetMasterVolume()
 {
 	if ( this->_pMasteringVoice == NULL )
 	{
-		std::wcerr << "FlyItAudioMasterVoice::GetMasterVolume - Error - mastering voice is null. Thats naughty!" << std::endl;
-		return 0; // Should probably return -1000000 or something so the error is obvious.
+		std::wcerr << "FlyItAudioMasterVoice::GetMasterVolume - Error - mastering voice is null." << std::endl;
+		return 0;
 	}
 	
 	float volume = 0;
@@ -120,17 +133,34 @@ float FlyItAudioMasterVoice::GetMasterVolume()
  *---------------
  */
 FlyItAudioSourceVoice::FlyItAudioSourceVoice(FlyItAudioMasterVoice* mastervoice_obj, LPCWSTR file_name)
+	: _mastervoice_obj(mastervoice_obj),
+	  _source_voice(NULL),
+	  _filename(file_name != NULL ? file_name : L""),
+	  _pwfx(NULL),
+	  _cbWaveSize(0),
+	  _pbWaveData(NULL),
+	  _isplaying(false)
 {
-	this->_mastervoice_obj = mastervoice_obj;
-	this->_filename = file_name;
+	memset(&this->_buffer, 0, sizeof(this->_buffer));
 
+	// On failure everything is released again and IsValid() returns false.
 	InitializeClass();
 }
 
 FlyItAudioSourceVoice::~FlyItAudioSourceVoice()
 {
-	this->_source_voice->DestroyVoice();
+	// Destroying the voice stops callbacks, so do it before freeing the data it plays.
+	if ( this->_source_voice != NULL )
+	{
+		this->_source_voice->DestroyVoice();
+		this->_source_voice = NULL;
+	}
 	SAFE_DELETE_ARRAY(this->_pbWaveData);
+}
+
+bool FlyItAudioSourceVoice::IsValid() const
+{
+	return this->_source_voice != NULL;
 }
 
 IXAudio2SourceVoice* FlyItAudioSourceVoice::GetSourceVoice(void)
@@ -142,13 +172,26 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 {
 	HRESULT hr = S_OK;
 
+	// Check the master voice first, before doing any work or allocating anything.
+	if ( this->_mastervoice_obj == NULL )
+	{
+		std::wcerr << L"FlyItAudioSourceVoice::InitializeClass() - Error - mastervoice object is null." << std::endl;
+		return E_POINTER;
+	}
+	IXAudio2* pXaudio2 = this->_mastervoice_obj->GetIXAudio2Obj();
+	if ( pXaudio2 == NULL )
+	{
+		std::wcerr << L"FlyItAudioSourceVoice::InitializeClass() - Error - mastervoice object's IXAudio2 property is null." << std::endl;
+		return E_POINTER;
+	}
+
 	//
 	// Locate the wave file
 	//
 	WCHAR strFilePath[MAX_PATH];
-	if( FAILED(hr = FindMediaFileCch(strFilePath, MAX_PATH, this->_filename)) )
+	if( FAILED(hr = FindMediaFileCch(strFilePath, MAX_PATH, this->_filename.c_str())) )
 	{
-		std::wcerr << "Failed to find media file: " << this->_filename << std::endl;
+		std::wcerr << L"Failed to find media file: " << this->_filename << std::endl;
 		return hr;
 	}
 	
@@ -157,7 +200,7 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	//
 	if( FAILED(hr = this->_wav.Open(strFilePath, NULL, WAVEFILE_READ)) )
 	{
-		std::wcerr << "Failed reading WAV file: " << hr << " " << this->_filename << std::endl;
+		std::wcerr << L"Failed reading WAV file: " << hr << L" " << this->_filename << std::endl;
 		return hr;
 	}
 	
@@ -167,39 +210,25 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	// Calculate how many bytes and samples are in the wave
 	this->_cbWaveSize = this->_wav.GetSize();
 
-	// Read the sample data into memory
-	this->_pbWaveData = new BYTE[this->_cbWaveSize]; // This is safely deleted when class is deleted by the SAFE_RELEASE macro.
+	// Read the sample data into memory. Freed in the destructor (or below on failure).
+	this->_pbWaveData = new BYTE[this->_cbWaveSize];
 
 	if( FAILED(hr = this->_wav.Read( this->_pbWaveData, this->_cbWaveSize, &this->_cbWaveSize)) )
 	{
-		std::cerr << "Failed to read WAV data: " << hr << std::endl;
+		std::wcerr << L"Failed to read WAV data: " << hr << std::endl;
 		SAFE_DELETE_ARRAY( this->_pbWaveData );
 		return hr;
 	}
 
-	// Create the source voice - check for null to prevent crashes first.
-	if ( this->_mastervoice_obj == NULL )
-	{
-		std::wcerr << "FlyItAudioSourceVoice::InitializeClass() - Error - mastervoice object is null. Thats naughty!" << std::endl;
-		return hr;
-	}
-	else if ( this->_mastervoice_obj->GetIXAudio2Obj() == NULL )
-	{
-		std::wcerr << "FlyItAudioSourceVoice::InitializeClass() - Error - mastervoice object's IXAudio2 property is null. Thats naughty!" << std::endl;
-		return hr;
-	}
-
-	IXAudio2* pXaudio2 = this->_mastervoice_obj->GetIXAudio2Obj();
 	this->_callback.AttachSourceVoice(this);
 
 	if( FAILED(hr = pXaudio2->CreateSourceVoice( &this->_source_voice, this->_pwfx, 0, 50.0F, &this->_callback, NULL, NULL)) )
 	{
-		std::wcerr << "Error " << hr << " creating source voice." << std::endl;
+		std::wcerr << L"Error " << hr << L" creating source voice." << std::endl;
+		this->_source_voice = NULL;
 		SAFE_DELETE_ARRAY( this->_pbWaveData );
 		return hr;
 	}
-
-	// Source voice should be accessible to use now - but still needs an XAUDIO2_BUFFER structure.
 
 	// Submit the wave sample data using an XAUDIO2_BUFFER structure
 	XAUDIO2_BUFFER buffer = {0};
@@ -207,9 +236,7 @@ HRESULT FlyItAudioSourceVoice::InitializeClass()
 	buffer.Flags = XAUDIO2_END_OF_STREAM;  // tell the source voice not to expect any data after this buffer
 	buffer.AudioBytes = this->_cbWaveSize;
 	
-	this->SetBuffer(buffer);
-
-	return hr;
+	return this->SetBuffer(buffer);
 }
 
 void FlyItAudioSourceVoice::ReloadAudio()
@@ -222,7 +249,7 @@ void FlyItAudioSourceVoice::SetVolume(float volume)
 {
 	if ( this->_source_voice == NULL )
 	{
-		std::wcerr << "FlyItAudioSourceVoice::SetVolume - Error - source voice is null. Thats naughty!" << std::endl;
+		std::wcerr << "FlyItAudioSourceVoice::SetVolume - Error - source voice is null." << std::endl;
 		return;
 	}
 	this->_source_voice->SetVolume(volume);
@@ -232,8 +259,8 @@ float FlyItAudioSourceVoice::GetVolume()
 {
 	if ( this->_source_voice == NULL )
 	{
-		std::wcerr << "FlyItAudioSourceVoice::GetVolume - Error - source voice is null. Thats naughty!" << std::endl;
-		return 0; // Should probably return -1000000 or something so the error is obvious.
+		std::wcerr << "FlyItAudioSourceVoice::GetVolume - Error - source voice is null." << std::endl;
+		return 0;
 	}
 
 	float volume = 0;
@@ -245,7 +272,7 @@ void FlyItAudioSourceVoice::SetPitch(float pitch)
 {
 	if ( this->_source_voice == NULL )
 	{
-		std::wcerr << "FlyItAudioSourceVoice::SetPitch - Error - source voice is null. Thats naughty!" << std::endl;
+		std::wcerr << "FlyItAudioSourceVoice::SetPitch - Error - source voice is null." << std::endl;
 		return;
 	}
 	this->_source_voice->SetFrequencyRatio(pitch);
@@ -255,8 +282,8 @@ float FlyItAudioSourceVoice::GetPitch()
 {
 	if ( this->_source_voice == NULL )
 	{
-		std::wcerr << "FlyItAudioSourceVoice::GetPitch - Error - source voice is null. Thats naughty!" << std::endl;
-		return 0; // Should probably return -1000000 or something so the error is obvious.
+		std::wcerr << "FlyItAudioSourceVoice::GetPitch - Error - source voice is null." << std::endl;
+		return 0;
 	}
 
 	float pitch = 0;
@@ -302,20 +329,24 @@ bool FlyItAudioSourceVoice::GetLooping()
 
 HRESULT FlyItAudioSourceVoice::Play()
 {
-	HRESULT hr = S_OK;
-	hr = this->_source_voice->Start(0);
-	this->_isplaying = true;
+	if ( this->_source_voice == NULL )
+		return E_POINTER;
+
+	HRESULT hr = this->_source_voice->Start(0);
+	if ( SUCCEEDED(hr) )
+		this->_isplaying = true;
 	return hr;
 }
 
 HRESULT FlyItAudioSourceVoice::PlayBlocking()
 {
-	HRESULT hr = S_OK;
-	
-	this->_isplaying = true;
-	hr = this->_source_voice->Start(0);
+	if ( this->_source_voice == NULL )
+		return E_POINTER;
 
-	// Let the sound play
+	this->_isplaying = true;
+	HRESULT hr = this->_source_voice->Start(0);
+
+	// Let the sound play. (Pressing Escape, even in another window, ends playback early.)
 	BOOL isRunning = TRUE;
 	while( SUCCEEDED(hr) && isRunning )
 	{
@@ -339,8 +370,10 @@ HRESULT FlyItAudioSourceVoice::PlayBlocking()
 
 HRESULT FlyItAudioSourceVoice::Stop()
 {
-	HRESULT hr = S_OK;
-	hr = this->_source_voice->Stop(0);
+	if ( this->_source_voice == NULL )
+		return E_POINTER;
+
+	HRESULT hr = this->_source_voice->Stop(0);
 	this->_isplaying = false;
 	return hr;
 }
@@ -361,14 +394,17 @@ XAUDIO2_BUFFER FlyItAudioSourceVoice::GetBuffer()
 
 HRESULT FlyItAudioSourceVoice::SetBuffer(XAUDIO2_BUFFER buffer)
 {
-	HRESULT hr = S_OK;
+	if ( this->_source_voice == NULL )
+		return E_POINTER;
+
+	// Replace whatever is queued so changing loop settings doesn't queue the sound twice.
+	this->_source_voice->FlushSourceBuffers();
+
 	this->_buffer = buffer;
-	if( FAILED(hr = this->_source_voice->SubmitSourceBuffer(&this->_buffer)) )
+	HRESULT hr = this->_source_voice->SubmitSourceBuffer(&this->_buffer);
+	if( FAILED(hr) )
 	{
-		std::wcerr << "Error " << hr << " submitting source buffer." << std::endl;
-		this->_source_voice->DestroyVoice();
-		SAFE_DELETE_ARRAY(this->_pbWaveData);
-		return hr;
+		std::wcerr << L"Error " << hr << L" submitting source buffer." << std::endl;
 	}
 
 	return hr;
@@ -376,7 +412,7 @@ HRESULT FlyItAudioSourceVoice::SetBuffer(XAUDIO2_BUFFER buffer)
 
 LPCWSTR FlyItAudioSourceVoice::GetFilePathNative()
 {
-	return this->_filename;
+	return this->_filename.c_str();
 }
 
 std::wstring FlyItAudioSourceVoice::GetFilePathString()
@@ -389,11 +425,12 @@ std::wstring FlyItAudioSourceVoice::GetFilePathString()
 #pragma region FlyItAudioVoiceCallBack
 /*---------------
  * FlyItAudioVoiceCallBack::xyz
- * This is what XAudio2 uses to play a sound. 
- * It controls pitch, volume, starting, stopping, pausing, etc. at a local level.
+ * XAudio2 calls these from its own thread; we only use them to keep
+ * the owning source voice's "is playing" flag up to date.
  *---------------
  */
 FlyItAudioVoiceCallBack::FlyItAudioVoiceCallBack()
+	: _sourcevoice(NULL)
 {
 }
 
