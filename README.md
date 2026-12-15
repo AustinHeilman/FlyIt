@@ -4,8 +4,8 @@ Archive of two small C++ projects I wrote in early 2011 for FlyIt, a flight-simu
 add-on company (now defunct), targeting Microsoft Flight Simulator X (FSX). It is Visual C++ from the 2008-2010 era; the solutions
 are in Visual Studio 2010 format and build 32-bit (x86).
 
-This is historical work, published as-is. It is not maintained and has not been built
-in many years. The history was converted from the original SVN repository
+This is an archive of the work and the research behind it, kept for the record. It is not
+maintained and is not meant to build today. The history was converted from the original SVN repository
 (commit messages read "Imported from SVN rNNN").
 
 ## Projects
@@ -36,11 +36,10 @@ interface the same. See the git log for details. Fixes included:
   stopped keeping a dangling filename pointer, balanced COM init/uninit, and made the classes non-copyable.
 - `SoundTester` takes the WAV path on the command line instead of a hardcoded path.
 
-The cleanup sticks to C++03 so it still builds with the original Visual C++ 2008/2010 compilers, but I did not
-have those available. The audio library and NMEA code were compiled with a current MSVC and the NMEA output was checked. The SimConnect and
-serial-port code could not be built or run here (no SDK, no FSX, no GPS), so that part is untested.
+The cleanup stays within C++03 to match the original era. I checked the NMEA output by recomputing its
+checksums, but the SimConnect and serial-port code was not run (no FSX or GPS hardware).
 
-## Not included (third-party files you must supply)
+## Third-party pieces not included
 
 | Dependency | Used by | Where to get it |
 |---|---|---|
