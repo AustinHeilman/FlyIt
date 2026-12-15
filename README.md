@@ -19,6 +19,25 @@ Simulates a GPS receiver for a Garmin handheld. It reads the aircraft's position
 through SimConnect, formats it as NMEA 0183 sentences (e.g. RMC, GSA), and sends them over a serial
 port so the Garmin shows the simulated flight.
 
+## Design note
+FlyIt's developer was a C programmer who wrote procedural, script-like code, so these libraries
+are deliberately thin C++ wrappers with a small, plain interface (`Play()`, `Stop()`,
+`SetPitch()`, `MakeNMEAString()`) that can be used without knowing much C++.
+
+## Later cleanup
+In 2026 I went back through the code and fixed the bugs and leaks I found, keeping the public
+interface the same. See the git log for details. Fixes included:
+- `SimClass`: removed `delete this` in the destructor, initialised members, added the missing
+  `MAGVAR` data definition and a real disconnect.
+- NMEA output: zero-padded time and coordinates, full coordinate precision, a correct date field in
+  GPRMC, and correct checksums (the hardcoded GPGSA checksum was wrong). Verified by recomputing the checksums.
+- `FlyItAudio`: initialised and null-checked all resource pointers, fixed a double `DestroyVoice`,
+  stopped keeping a dangling filename pointer, balanced COM init/uninit, and made the classes non-copyable.
+- `SoundTester` takes the WAV path on the command line instead of a hardcoded path.
+
+The audio library and NMEA code were compiled and the NMEA output was checked. The SimConnect and
+serial-port code could not be built or run here (no SDK, no FSX, no GPS), so that part is untested.
+
 ## Not included (third-party files you must supply)
 
 | Dependency | Used by | Where to get it |

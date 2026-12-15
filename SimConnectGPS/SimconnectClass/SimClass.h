@@ -36,6 +36,10 @@ public:
 	void Process(SIMCONNECT_RECV* pData, DWORD cbData);
 
 private:
+	// Owns a SimConnect handle, so it must not be copied.
+	SimClass(const SimClass&);
+	SimClass& operator=(const SimClass&);
+
 	HANDLE  hSimConnect;
 
 	bool bConnected;
@@ -57,9 +61,9 @@ private:
 
 	Struct_Position_Data Position_Data;	
 
-	static enum SIM_EVENTS
+	enum SIM_EVENTS
 	{
-		EVENT_NONE,EVENT_SIM,PAUSED_OR_UNPAUSED,DEFINTION_POS_DATA, 
+		EVENT_NONE,EVENT_SIM,PAUSED_OR_UNPAUSED,DEFINITION_POS_DATA, 
 
 		REQUEST_POS_DATA,
 	};
@@ -67,4 +71,4 @@ private:
 };
 
 
-#endif SIMCLASS_H
+#endif // SIMCLASS_H

@@ -2,9 +2,8 @@
 #include "SimClass.h"
 
 
-
-
 SimClass::SimClass(void)
+	: hSimConnect(NULL), bConnected(false)
 {
 	Position_Data.Lat = 0;
 	Position_Data.Lon = 0;
@@ -22,58 +21,73 @@ SimClass::SimClass(void)
 
 SimClass::~SimClass(void)
 {
-	delete this;
+	Disconnect();
 }
 
 bool SimClass::Simconnect(void)
 {
+	Disconnect(); // don't leak a previous connection if called twice
+
 	if ( SUCCEEDED(SimConnect_Open(&hSimConnect, "SimClass SimConnect Program", NULL, 0, 0, 0)) )
 	{
-		bConnected = 1;
+		bConnected = true;
 		return true;
 	}
-	else
-	{
-		bConnected = 0;
-		return false;
-	}
-	//return  ( SUCCEEDED(SimConnect_Open(&hSimConnect, "Approach Plates SimConnect Program", HWND_DTP, MY_SIMCONNECT_MSG, 0, 0)) );
-	//return  ( SUCCEEDED(SimConnect_Open(&hSimConnect, "Approach Plates SimConnect Program", NULL, 0, 0, 0)) );
+
+	hSimConnect = NULL;
+	bConnected = false;
+	return false;
 }
 
 void SimClass::Disconnect(void)
 {
-	SimConnect_Close(hSimConnect);
+	if ( hSimConnect != NULL )
+	{
+		SimConnect_Close(hSimConnect);
+		hSimConnect = NULL;
+	}
+	bConnected = false;
 }
 
 void SimClass::Init(void)
 {
+	if ( hSimConnect == NULL )
+		return;
+
 	SimConnect_SubscribeToSystemEvent(hSimConnect, EVENT_SIM, "Sim");
 	SimConnect_SubscribeToSystemEvent(hSimConnect, PAUSED_OR_UNPAUSED, "Pause");
 
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "Plane Latitude", "degrees");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "Plane Longitude", "degrees");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "Indicated Altitude", "feet");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "HEADING INDICATOR", "degrees");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "ATTITUDE INDICATOR BANK DEGREES", "degrees");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "ATTITUDE INDICATOR PITCH DEGREES", "degrees");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "AIRSPEED INDICATED", "knots");
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "VERTICAL SPEED", "feet per second");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "Plane Latitude", "degrees");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "Plane Longitude", "degrees");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "Indicated Altitude", "feet");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "HEADING INDICATOR", "degrees");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "ATTITUDE INDICATOR BANK DEGREES", "degrees");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "ATTITUDE INDICATOR PITCH DEGREES", "degrees");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "AIRSPEED INDICATED", "knots");
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "VERTICAL SPEED", "feet per second");
 
 	// Speed over the ground in knots
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "GPS GROUND SPEED", "Meters per second");       // convert to knots
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "GPS GROUND SPEED", "Meters per second");       // convert to knots
 
 	// Track angle in degrees True...you can try degrees 1st, but documentation says radians.  Do you know how to test if it's correct?
-	SimConnect_AddToDataDefinition(hSimConnect, DEFINTION_POS_DATA, "GPS GROUND TRUE TRACK", "degrees"); // or radians, then convert?
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "GPS GROUND TRUE TRACK", "degrees"); // or radians, then convert?
+
+	// Magnetic variation. Every field of Struct_Position_Data needs a definition here, in the
+	// same order, or SimConnect hands back fewer bytes than the struct and the last field is garbage.
+	SimConnect_AddToDataDefinition(hSimConnect, DEFINITION_POS_DATA, "MAGVAR", "degrees");
 
 
-	int interval = 0;		
-	SimConnect_RequestDataOnSimObject(hSimConnect, REQUEST_POS_DATA, DEFINTION_POS_DATA,
-		SIMCONNECT_SIMOBJECT_TYPE_USER, SIMCONNECT_PERIOD_SECOND,0,0,interval,0);
+	SimConnect_RequestDataOnSimObject(hSimConnect, REQUEST_POS_DATA, DEFINITION_POS_DATA,
+		SIMCONNECT_SIMOBJECT_TYPE_USER, SIMCONNECT_PERIOD_SECOND, 0, 0, 0, 0);
 }
 void SimClass::Dispatch(void)
 {
-	::SimConnect_CallDispatch(hSimConnect, &SimClass::DispatchCallback, this);
+	if ( hSimConnect == NULL )
+		return;
+
+	// A failed dispatch means the connection is gone (e.g. FSX was closed).
+	if ( FAILED(::SimConnect_CallDispatch(hSimConnect, &SimClass::DispatchCallback, this)) )
+		bConnected = false;
 }
 
 void SimClass::DispatchCallback(SIMCONNECT_RECV* pData, DWORD cbData, void *pContext)
@@ -97,12 +111,10 @@ void SimClass::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 				{
 					if (evt->dwData == 1)
 					{
-						//AfxMessageBox("SIMSTART", MB_OK | MB_ICONINFORMATION);
 						printf("SIMSTART\n");
 					}
 					else
 					{
-						//AfxMessageBox("SIMSTOP", MB_OK | MB_ICONINFORMATION);
 						printf("SIMSTOP\n");
 					}
 					break;
@@ -123,7 +135,7 @@ void SimClass::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 				}
 
 			default:
-				printf("Unknown evt->uEventID %d\n",evt->uEventID);
+				printf("Unknown evt->uEventID %lu\n",(unsigned long)evt->uEventID);
 				break;
 			}
 			break;
@@ -138,7 +150,6 @@ void SimClass::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 
 			case REQUEST_POS_DATA:
 				{
-					printf("REQUEST_POS_DATA\n");
 					Struct_Position_Data *pS = (Struct_Position_Data*)&pObjData->dwData;
 					Position_Data.Lat = pS->Lat;
 					Position_Data.Lon = pS->Lon;
@@ -151,16 +162,6 @@ void SimClass::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 					Position_Data.GPS_Ground = pS->GPS_Ground;
 					Position_Data.GPS_Ground_Track = pS->GPS_Ground_Track;
 					Position_Data.MagVar = pS->MagVar;
-
-					/*printf("Latitude:\t%2.2f\n",Position_Data.Lat);
-					printf("Longitude:\t%2.2f\n",Position_Data.Lon);
-					printf("Altitude:\t%2.2f\n",Position_Data.Alt);
-					printf("Heading:\t%2.2f\n",Position_Data.Hdg);
-					printf("Roll:\t%2.2f\n",Position_Data.Roll);
-					printf("Pitch:\t%2.2f\n",Position_Data.Pitch);
-					printf("ASI:\t%2.2f\n",Position_Data.ASI);
-					printf("VSI:\t%2.2f\n",Position_Data.VSI);*/
-
 					break;
 				}
 			}
@@ -169,7 +170,7 @@ void SimClass::Process(SIMCONNECT_RECV* pData, DWORD cbData)
 
 	case SIMCONNECT_RECV_ID_QUIT:
 		{
-			bConnected = 0;
+			bConnected = false;
 			break;
 		}
 	}
